@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Vierer-Schach</title>
+<meta name="claude:search" content="Vierer-Schach (4 Player Chess) im Browser: Lobby mit teilbarem Spiellink, bis zu vier Spieler auf dem Kreuz-Brett mit 160 Feldern, Premoves, wählbares Zeitlimit pro Zug, Rochade, En passant, Umwandlungswahl, Modus 1v1 (Weiß gegen Schwarz auf 8x8) oder Jeder-gegen-jeden zu viert. Ähnlich wie 4PC auf Chess.com.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f6f4ef;--fg:#222;--card:#fff;--bd:#d8d3c8;--l:#ecdcb8;--d:#b98d5e;--mut:#777;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181b;--fg:#eee;--card:#222428;--bd:#383b42;--l:#8f8468;--d:#5f5340;--mut:#9a9aa2;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17181b;--fg:#eee;--card:#222428;--bd:#383b42;--l:#8f8468;--d:#5f5340;--mut:#9a9aa2;color-scheme:dark}
+html,body{margin:0}body{background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 14px;flex-wrap:wrap}
+h1{font-size:18px;margin:0}h2{margin:0 0 6px;font-size:17px}
+input,select{font:inherit;padding:7px 9px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--fg)}
+button{font:inherit;padding:8px 14px;border:0;border-radius:8px;background:#2f6fed;color:#fff;cursor:pointer}button:disabled{opacity:.45;cursor:default}button.g{background:var(--bd);color:var(--fg)}
+main{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;padding:6px 10px 24px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;max-width:340px;width:100%}
+.seat{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--bd)}.seat:first-of-type{border-top:0}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;background:var(--c)}.mut{color:var(--mut);font-size:13px}.me{font-weight:600}
+#bd{--s:min(96vw,76vh,640px);width:var(--s);height:var(--s);display:grid;grid-template-columns:repeat(var(--n,14),1fr);border-radius:6px;overflow:hidden;font-size:calc(var(--s)/var(--n,14)*.8);user-select:none}
+.sq{position:relative;display:grid;place-items:center;cursor:pointer;min-width:0}.l{background-color:var(--l)}.d{background-color:var(--d)}.v{background:none}
+.pc{color:var(--c);text-shadow:0 0 1px #000,0 0 2px #000,0 1px 1px #000;line-height:1;pointer-events:none}.pc.x{color:#8a8a8a}
+.t::after{content:"";position:absolute;inset:35%;border-radius:50%;background:rgba(0,0,0,.35)}.tc::after{inset:6%;background:none;border:3px solid rgba(0,0,0,.4)}
+.lm{background-image:linear-gradient(rgba(240,220,60,.4),rgba(240,220,60,.4))}.sl{background-image:linear-gradient(rgba(60,200,90,.5),rgba(60,200,90,.5))}
+.pm{background-image:linear-gradient(rgba(47,111,237,.55),rgba(47,111,237,.55))}.ck{background-image:radial-gradient(rgba(230,40,40,.85),rgba(230,40,40,0) 75%)}
+.turn{outline:2px solid var(--c);border-radius:8px;padding:2px 6px}
+.pq{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:10px;z-index:5}.pq button{font-size:36px;line-height:1;padding:6px 14px;background:var(--card);color:var(--c);border:2px solid var(--c);text-shadow:0 0 1px #000,0 0 2px #000}
+#bd{touch-action:none}#ml{display:flex;flex-wrap:wrap;gap:2px 8px;max-height:180px;overflow:auto;font-size:13px;position:relative}.mvi{cursor:pointer;padding:1px 4px;border-radius:4px;white-space:nowrap}.mvi.on{background:var(--bd);font-weight:600}.mvi .dot{display:inline-block;width:9px;height:9px;margin-right:4px}.tm{font-variant-numeric:tabular-nums;font-weight:600}
+</style></head><body>
+<header><h1>♟︎ Vierer-Schach</h1><label class="mut">Dein Name <input id="nm" maxlength="16" size="12"></label></header>
+<main id="app">Lade …</main>
+<script>
+const $=s=>document.querySelector(s),COL=['#d93a3a','#2f6fed','#e0b000','#2e9e45'],NM=['Rot','Blau','Gelb','Grün'],N=14;
+const D=[[0,1],[1,0],[0,-1],[-1,0]],KN=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]],KG=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+const C4=COL.slice(),N4=NM.slice(),GL={R:'♜',N:'♞',B:'♝',Q:'♛',K:'♚',P:'♟'},esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const MD={m:4},prm=(x,y,p)=>MD.m===1?(p===0?y===10:y===3):[y===7,x===7,y===6,x===6][p],ksf=p=>MD.m===1?[[7,3],0,[7,10]][p]:KS[p],rsf=p=>MD.m===1?[[[3,3],[10,3]],0,[[3,10],[10,10]]][p]:RS[p],ok=(x,y)=>MD.m===1?(x>=3&&y>=3&&x<=10&&y<=10):(x>=0&&y>=0&&x<N&&y<N&&!((x<3||x>10)&&(y<3||y>10))),at=(b,x,y)=>ok(x,y)?b[y*N+x]:null;
+function init(){const b=Array(196).fill(null),row='RNBQKBNR';if(MD.m===1){for(let i=0;i<8;i++){b[3*N+3+i]={p:0,t:row[i]};b[4*N+3+i]={p:0,t:'P'};b[10*N+3+i]={p:2,t:row[i]};b[9*N+3+i]={p:2,t:'P'}}return b}for(let p=0;p<4;p++)for(let i=0;i<8;i++)for(const[t,o]of[[row[i],0],['P',1]]){let x=3+i,y=o;for(let k=0;k<p;k++)[x,y]=[y,13-x];b[y*N+x]={p,t}}return b}
+function att(S,x,y,me){const b=S.b,live=q=>q&&q.p!==me&&!S.el.has(q.p);
+for(const[d,e]of KN){const q=at(b,x+d,y+e);if(live(q)&&q.t==='N')return 1}
+for(const[d,e]of KG){const q=at(b,x+d,y+e);if(live(q)&&q.t==='K')return 1}
+for(let p=0;p<4;p++){if(p===me||S.el.has(p))continue;const[dx,dy]=D[p],nx=Math.abs(dy),ny=Math.abs(dx);for(const s of[1,-1]){const q=at(b,x-dx+s*nx,y-dy+s*ny);if(q&&q.p===p&&q.t==='P')return 1}}
+for(const[d,e]of KG){const dg=d&&e;for(let k=1;;k++){const X=x+d*k,Y=y+e*k;if(!ok(X,Y))break;const q=b[Y*N+X];if(q){if(live(q)&&(q.t==='Q'||q.t===(dg?'B':'R')))return 1;break}}}return 0}
+function pm(S,x,y){const b=S.b,c=b[y*N+x],p=c.p,o=[],can=(X,Y)=>{if(!ok(X,Y))return 0;const q=b[Y*N+X];return!q||(q.p!==p&&q.t!=='K')},emp=(X,Y)=>ok(X,Y)&&!b[Y*N+X];
+if(c.t==='P'){const[dx,dy]=D[p],nx=Math.abs(dy),ny=Math.abs(dx);if(emp(x+dx,y+dy)){o.push([x+dx,y+dy]);if((MD.m===1?[y===4,0,y===9,0][p]:[y===1,x===1,y===12,x===12][p])&&emp(x+2*dx,y+2*dy))o.push([x+2*dx,y+2*dy])}
+for(const s of[1,-1]){const X=x+dx+s*nx,Y=y+dy+s*ny;if(ok(X,Y)){const q=b[Y*N+X],e=S.ep;if((q&&q.p!==p&&q.t!=='K')||(!q&&e&&e.x===X&&e.y===Y&&b[e.py*N+e.px]&&b[e.py*N+e.px].p!==p))o.push([X,Y])}}}
+else if(c.t==='N'||c.t==='K'){for(const[d,e]of c.t==='N'?KN:KG)can(x+d,y+e)&&o.push([x+d,y+e])}
+else for(const[d,e]of KG){const dg=d&&e;if((c.t==='B'&&!dg)||(c.t==='R'&&dg))continue;for(let k=1;;k++){const X=x+d*k,Y=y+e*k;if(!ok(X,Y))break;if(!b[Y*N+X]){o.push([X,Y]);continue}if(can(X,Y))o.push([X,Y]);break}}return o}
+function mk(S,x1,y1,x2,y2,pr){const b=S.b,c=b[y1*N+x1],cap=b[y2*N+x2];let ep=null,ei=0;
+if(c.t==='P'&&x1!==x2&&y1!==y2&&!cap&&S.ep&&S.ep.x===x2&&S.ep.y===y2){ei=S.ep.py*N+S.ep.px;ep=b[ei];b[ei]=null}
+if(c.t==='K'&&Math.max(Math.abs(x2-x1),Math.abs(y2-y1))===2){const dx=Math.sign(x2-x1),dy=Math.sign(y2-y1);let X=x1+dx,Y=y1+dy;while(ok(X,Y)&&!b[Y*N+X]){X+=dx;Y+=dy}if(ok(X,Y)){b[(y1+dy)*N+x1+dx]=b[Y*N+X];b[Y*N+X]=null}}
+b[y1*N+x1]=null;b[y2*N+x2]=c.t==='P'&&prm(x2,y2,c.p)?{p:c.p,t:'RBNQ'.includes(pr||'Q')?(pr||'Q'):'Q'}:c;return[c,cap,ep,ei]}
+const un=(b,x1,y1,x2,y2,u)=>{b[y1*N+x1]=u[0];b[y2*N+x2]=u[1];if(u[2])b[u[3]]=u[2]};
+const kp=(b,p)=>{const i=b.findIndex(q=>q&&q.p===p&&q.t==='K');return[i%N,(i/N)|0]};
+const KS=[[7,0],[0,6],[6,13],[13,7]],RS=[[[3,0],[10,0]],[[0,10],[0,3]],[[10,13],[3,13]],[[13,3],[13,10]]];
+function cast(S,p){const[kx,ky]=ksf(p),b=S.b,k=b[ky*N+kx],r=[];if(!k||k.p!==p||k.t!=='K'||S.cl.has(ky*N+kx)||att(S,kx,ky,p))return r;
+for(const[rx,ry]of rsf(p)){const R=b[ry*N+rx];if(!R||R.p!==p||R.t!=='R'||S.cl.has(ry*N+rx))continue;const dx=Math.sign(rx-kx),dy=Math.sign(ry-ky);let free=1;
+for(let X=kx+dx,Y=ky+dy;X!==rx||Y!==ry;X+=dx,Y+=dy)if(b[Y*N+X])free=0;
+if(free&&!att(S,kx+dx,ky+dy,p)&&!att(S,kx+2*dx,ky+2*dy,p))r.push([kx+2*dx,ky+2*dy])}return r}
+function lf(S,x,y){const c=S.b[y*N+x],r=[];for(const[X,Y]of pm(S,x,y)){const u=mk(S,x,y,X,Y),[kx,ky]=kp(S.b,c.p);if(!att(S,kx,ky,c.p))r.push([X,Y]);un(S.b,x,y,X,Y,u)}if(c.t==='K'&&x===ksf(c.p)[0]&&y===ksf(c.p)[1])r.push(...cast(S,c.p));return r}
+function all(S,p,first){const r=[];for(let i=0;i<196;i++){const c=S.b[i];if(c&&c.p===p){const l=lf(S,i%N,(i/N)|0);if(l.length){if(first)return 1;l.forEach(t=>r.push([i%N,(i/N)|0,...t]))}}}return first?0:r}
+function adv(S,last){for(let k=1;k<=4;k++){const p=(last+k)%4;if(S.el.has(p))continue;if(4-S.el.size<=1){S.t=-1;S.win=p;return}if(!all(S,p,1)){if(MD.m===1&&!att(S,...kp(S.b,p),p)){S.t=-1;S.draw=1;return}S.el.add(p);continue}S.t=p;return}S.t=-1}
+function sim(g,mv){MD.m=g.m==='1'?1:4;const S={b:init(),el:new Set(),t:0,win:null,last:null,cl:new Set(),ep:null};for(let p=0;p<4;p++)if(!(g.s&&g.s[p])||(MD.m===1&&p%2))S.el.add(p);let l=-1;
+for(let i=0;i<=mv.length;i++){for(let p=0;p<4;p++)if(g.rs&&g.rs[p]===i)S.el.add(p);if(i<mv.length){const m=mv[i];mk(S,m.x1,m.y1,m.x2,m.y2,m.pr);S.cl.add(m.y1*N+m.x1);S.cl.add(m.y2*N+m.x2);const pc=S.b[m.y2*N+m.x2];S.ep=pc&&pc.t==='P'&&(Math.abs(m.x2-m.x1)===2||Math.abs(m.y2-m.y1)===2)?{x:(m.x1+m.x2)/2,y:(m.y1+m.y2)/2,px:m.x2,py:m.y2}:null;l=m.p;S.last=m;adv(S,l)}}adv(S,l);return S}
+
+let uid,tok,gid='',G0,MV=[],S,me=-1,sel=null,pre=null,pend=-1,pq=null,HV=null,rn=-1,off=0,gv=-1,msg='',pt,drag=null,sup=0,ask=0;const app=$('#app');
+try{tok=localStorage.t4}catch(e){}if(!tok){tok=Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2);try{localStorage.t4=tok}catch(e){}}
+let NAME='';try{NAME=localStorage.n4||''}catch(e){}$('#nm').value=NAME||'Spieler'+(100+Math.random()*900|0);
+$('#nm').oninput=e=>{try{localStorage.n4=e.target.value}catch(x){}};const nm=()=>($('#nm').value.trim()||'Spieler').slice(0,16);
+const sq=(x,y)=>MD.m===1?'abcdefgh'[x-3]+(y-2):'abcdefghijklmn'[x]+(y+1),clock=ms=>{ms=Math.max(0,Math.ceil(ms/1000));return(ms/60|0)+':'+String(ms%60).padStart(2,'0')};
+const PRE={move:[15,30,45,60,120],game:[60,180,300,450,600]},fmt=s=>s<60?s+' s':(s%60?String(s/60).replace('.',',')+' min':s/60+' min');
+async function post(u,o){const r=await fetch(u,{method:'POST',body:JSON.stringify(o)});return r.json()}
+async function act(a,o){const r=await post('/api/act',Object.assign({gid,tok,a,name:nm()},o||{}));msg=r.error||'';if(r.error){render();setTimeout(()=>{msg='';G0&&render()},4000)}return r}
+async function poll(){clearTimeout(pt);if(gid){try{const j=await post('/api/get',{gid,v:gv});off=j.now-Date.now();if(j.g!==undefined&&(j.v>=gv||gv<0)){gv=j.v;G0=j.g;MV=G0?G0.moves:[];render()}}catch(e){}}pt=setTimeout(poll,gid?500:3000)}
+function go(id){gid=id;gv=-1;G0=undefined;MV=[];S=null;sel=pre=pq=null;HV=null;rn=-1;pend=-1;try{location.hash=id}catch(e){}render();poll()}
+function home(){app.innerHTML='<div class="card"><h2>Vierer-Schach</h2><p class="mut">Erstelle ein Spiel und gib deinen Freunden den Spielcode.</p><button data-a="new">Neues Spiel erstellen</button><p>Spielcode: <input id="cd" maxlength="12" size="8"> <button class="g" data-a="joincode">Beitreten</button></p></div>'}
+function lobby(){const m1=G0.m==='1',host=G0.host===uid,tl=G0.tl,pr=PRE[tl.k],o=(v,t,s)=>'<option value="'+v+'"'+(s?' selected':'')+'>'+t+'</option>';
+let h='<div class="card"><h2>Lobby</h2><p>Modus: '+(host?'<select id="md">'+o('4','1v1v1v1 (Blau, Grün, Rot, Gelb)',!m1)+o('1','1v1 (Weiß gegen Schwarz)',m1)+'</select>':'<b>'+(m1?'1v1 (Weiß gegen Schwarz)':'1v1v1v1')+'</b>')+'</p>';
+h+='<p>Zeit: '+(host?'<select id="tk">'+o('move','pro Zug',tl.k==='move')+o('game','pro Partie (je Spieler)',tl.k==='game')+'</select> <select id="tp">'+pr.map(v=>o(v,fmt(v),!tl.c&&v===tl.t)).join('')+o('c','Eigene …',tl.c)+'</select>'+(tl.c?' <input id="tc" type="number" step="any" min="'+(tl.k==='game'?1:5)+'" max="'+(tl.k==='game'?60:300)+'" value="'+(tl.k==='game'?tl.t/60:tl.t)+'" style="width:5em"> '+(tl.k==='game'?'min':'s'):'')+(tl.k==='game'?'<br><label><input type="checkbox" id="ti"'+(tl.inc?' checked':'')+'> Bonus pro Zug <input id="tb" type="number" min="1" max="60" value="'+(tl.inc||2)+'" style="width:4em"> s</label>':''):'<b>'+(tl.k==='game'?'pro Partie ':'pro Zug ')+fmt(tl.t)+(tl.inc?' + '+tl.inc+' s Bonus':'')+'</b>')+'</p>';
+h+='<p>Spielcode: <b style="font-size:26px;letter-spacing:2px">'+esc(gid)+'</b></p><p class="mut">Mitspieler öffnen die Seite und geben den Code ein.</p>';
+for(let p=0;p<4;p++){if(m1&&p%2)continue;const s=G0.s[p];h+='<div class="seat" style="--c:'+COL[p]+'"><span class="dot"></span><b>'+NM[p]+'</b><span style="flex:1">'+(s?esc(s.name)+(s.id===uid?' (du)':''):'<span class="mut">frei</span>')+'</span>'+(!s&&me<0?'<button data-a="join" data-v="'+p+'">Sitzen</button>':'')+(s&&s.id===uid?'<button class="g" data-a="leave">Aufstehen</button>':'')+'</div>'}
+const full=(m1?[0,2]:[0,1,2,3]).every(p=>G0.s[p]);
+h+=host?'<p><button data-a="start"'+(full?'':' disabled')+'>Spiel starten</button> <span class="mut">alle Plätze müssen besetzt sein</span></p>':'<p class="mut">Warte, bis der Ersteller das Spiel startet …</p>';app.innerHTML=h+'</div>'}
+function game(){const v=Math.max(me,0),over=S.t<0,my=S.t===me&&!over,live=HV===null,V=live?S:sim(G0,MV.slice(0,HV));MD.m=G0.m==='1'?1:4;let tl=[];
+if(live&&sel&&S.b[sel[1]*N+sel[0]])tl=my?lf(S,sel[0],sel[1]):pm(S,sel[0],sel[1]);
+const ks=new Set(tl.map(t=>t[0]+','+t[1])),kq=me>=0&&!V.el.has(me)?kp(V.b,me):null,ck=kq&&att(V,kq[0],kq[1],me)?kq.join():'',nn=MD.m===1?8:14,of=MD.m===1?3:0;let h='<div id="bd" style="--n:'+nn+'">';
+for(let sy=nn-1;sy>=0;sy--)for(let sx=0;sx<nn;sx++){let x=sx+of,y=sy+of;for(let k=0;k<v;k++)[x,y]=[y,13-x];if(!ok(x,y)){h+='<i class="v"></i>';continue}
+const c=V.b[y*N+x],key=x+','+y;let cl='sq '+((x+y)%2?'l':'d');
+if(V.last&&((V.last.x1===x&&V.last.y1===y)||(V.last.x2===x&&V.last.y2===y)))cl+=' lm';
+if(live&&pre&&((pre[0]===x&&pre[1]===y)||(pre[2]===x&&pre[3]===y)))cl+=' pm';
+if(live&&sel&&sel[0]===x&&sel[1]===y)cl+=' sl';if(key===ck)cl+=' ck';if(ks.has(key))cl+=c?' tc':' t';
+h+='<div class="'+cl+'" data-x="'+x+'" data-y="'+y+'">'+(c?'<span class="pc'+(V.el.has(c.p)?' x':'')+'" style="--c:'+COL[c.p]+'">'+GL[c.t]+'\uFE0E</span>':'')+'</div>'}
+h+='</div><div class="card">';
+const w=S.win,st=over?(w!=null?'🏆 '+NM[w]+' ('+esc(G0.s[w].name)+') gewinnt!':S.draw?'Remis (Patt)':'Spiel beendet'):me<0?'Du schaust zu.':S.el.has(me)?'Du bist ausgeschieden.':my?'<b>Du bist am Zug.</b>':'Nicht am Zug – du kannst einen Premove setzen.';
+h+='<h2>Spiel</h2><p>'+st+'</p><p class="mut">Zeit '+(G0.tl.k==='game'?'pro Partie ':'pro Zug ')+fmt(G0.tl.t)+(G0.tl.inc?' + '+G0.tl.inc+' s':'')+'</p>';
+for(let p=0;p<4;p++){if(MD.m===1&&p%2)continue;const s=G0.s[p];h+='<div class="seat" style="--c:'+COL[p]+'"><span class="dot"></span><span class="'+(S.t===p?'turn':'')+(p===me?' me':'')+'" style="flex:1">'+NM[p]+' · '+(s?esc(s.name):'leer')+'</span><span class="tm" data-p="'+p+'"></span> <span class="mut">'+(S.el.has(p)&&s?'raus':'')+(over&&G0.rdy[p]?' ✓ bereit':'')+'</span></div>'}
+if(pre)h+='<p class="mut">Premove gesetzt – wird ausgeführt, sobald du dran bist. Klick ins Leere bricht ab.</p>';
+if(!live)h+='<p class="mut">Ansicht: Stellung nach Zug '+HV+' von '+MV.length+'</p>';
+if(me>=0&&!over&&!S.el.has(me))h+='<p><button class="g" data-a="res">'+(ask?'Wirklich aufgeben?':'Aufgeben')+'</button></p>';
+if(over&&me>=0)h+='<p><button data-a="rdy">'+(G0.rdy[me]?'Bereit ✓ (warte auf die anderen)':'Revanche – bereit')+'</button></p>';
+const cur=live?MV.length:HV;let ml='';MV.forEach((m,i)=>{ml+='<span class="mvi'+(cur===i+1?' on':'')+'" data-a="hv" data-v="'+(i+1)+'" style="--c:'+COL[m.p]+'"><i class="dot"></i>'+(i+1)+'. '+sq(m.x1,m.y1)+'–'+sq(m.x2,m.y2)+(m.pr?'='+m.pr:'')+'</span>'});
+h+='<h2>Züge</h2><p><button class="g" data-a="hv" data-v="0">⏮</button> <button class="g" data-a="hv" data-v="'+Math.max(0,cur-1)+'">◀</button> <button class="g" data-a="hv" data-v="'+(cur+1)+'">▶</button> <button class="g" data-a="hv" data-v="live">⏭</button></p><div id="ml">'+(ml||'<span class="mut">noch keine Züge</span>')+'</div>';
+h+='<p class="mut">Rochade und En passant (nur direkt im nächsten Zug) sind erlaubt. Schachmatt, Patt (nur im Vierermodus) und Zeitüberschreitung scheiden aus.</p><p><button class="g" data-a="home">Zur Startseite</button></p></div>';
+if(pq)h+='<div class="pq" style="--c:'+COL[me]+'">'+[...'QRBN'].map(t=>'<button data-a="pr" data-v="'+t+'">'+GL[t]+'\uFE0E</button>').join('')+'</div>';
+app.innerHTML=h;const l=$('#ml'),on=l&&l.querySelector('.on');if(l)l.scrollTop=on?on.offsetTop-l.clientHeight/2:l.scrollHeight;tick()}
+function render(){if(!gid)return home();if(G0===undefined)return void(app.textContent='Lade …');if(G0===null)return void(app.innerHTML='<div class="card">Spiel nicht gefunden. <button data-a="home">Startseite</button></div>');
+MD.m=G0.m==='1'?1:4;COL.splice(0,4,...(MD.m===1?['#f4f4f4',C4[1],'#1b1b1b',C4[3]]:C4));NM.splice(0,4,...(MD.m===1?['Weiß',N4[1],'Schwarz',N4[3]]:N4));
+me=-1;for(let p=0;p<4;p++)if(!(MD.m===1&&p%2)&&G0.s[p]&&G0.s[p].id===uid)me=p;
+if(G0.rn!==rn){rn=G0.rn;sel=pre=pq=null;HV=null;pend=-1}
+if(!G0.started)lobby();else{S=sim(G0,MV);
+if(S.t===me&&me>=0&&pre&&pend<MV.length){const m=pre;pre=null;if(all(S,me).some(l=>l.every((v,i)=>v===m[i])))setTimeout(()=>play(...m),250)}
+game()}
+if(msg)app.insertAdjacentHTML('afterbegin','<p style="color:#c33;width:100%">'+esc(msg)+'</p>')}
+function tick(){if(!S||!G0||!G0.started||S.t<0)return;const el=Math.max(0,Date.now()+off-G0.ts),g=G0.tl.k==='game';document.querySelectorAll('.tm').forEach(n=>{const p=+n.dataset.p;const ms=g?(G0.clk[p]||0)-(S.t===p?el:0):(S.t===p?G0.tl.t*1000-el:null);n.textContent=ms==null||S.el.has(p)?'':clock(ms)})}
+async function play(x1,y1,x2,y2,pr){const n=MV.length;if(pend>=n)return;pend=n;sel=null;const r=await act('move',pr?{x1,y1,x2,y2,pr}:{x1,y1,x2,y2});if(r.error)pend=-1;poll()}
+function click(x,y){if(!S||!G0||!G0.started||me<0||S.el.has(me)||S.t<0||HV!==null)return;if(pq){pq=null;return render()}const c=S.b[y*N+x],my=S.t===me;
+if(sel){const t=(my?lf(S,sel[0],sel[1]):pm(S,sel[0],sel[1])).find(t=>t[0]===x&&t[1]===y);if(t){const pc=S.b[sel[1]*N+sel[0]];if(pc.t==='P'&&prm(x,y,pc.p)){pq=[sel[0],sel[1],x,y];sel=null;return render()}if(my)play(sel[0],sel[1],x,y);else pre=[sel[0],sel[1],x,y];sel=null;return render()}}
+if(c&&c.p===me&&!S.el.has(me))sel=[x,y];else{sel=null;pre=null}render()}
+app.onclick=async e=>{if(sup)return;const c=e.target.closest('[data-x]');if(c)return click(+c.dataset.x,+c.dataset.y);const a=e.target.closest('[data-a]');if(!a)return;const k=a.dataset.a,v=a.dataset.v;
+if(k==='new'){const r=await post('/api/new',{tok,name:nm()});if(r.gid)go(r.gid);else{msg=r.error||'Fehler';render()}}
+else if(k==='home')go('');else if(k==='joincode'){const c=($('#cd').value||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(c)go(c)}
+else if(k==='hv'){HV=v==='live'||+v>=MV.length?null:Math.max(0,+v);render()}
+else if(k==='pr'){const m=pq;pq=null;if(S.t===me){if(all(S,me).some(l=>l.every((q,i)=>q===m[i])))play(...m,v)}else pre=[...m,v];render()}
+else if(k==='res'){if(!ask){ask=1;render();setTimeout(()=>{ask=0;S&&render()},3000)}else{ask=0;await act('resign');poll()}}
+else{await act(k,v!==undefined?{p:+v}:{});poll()}};
+app.onchange=async e=>{const i=e.target.id;if(i==='md')await act('set',{m:e.target.value});
+else if(['tk','tp','tc','ti','tb'].includes(i)){const k=$('#tk').value,tp=$('#tp').value,u=k==='game'?60:1;let t,c=0;
+if(i==='tk')t=PRE[k][2];else if(tp==='c'){c=1;t=$('#tc')?Math.round($('#tc').value*u):G0.tl.t}else t=+tp;
+const inc=k==='game'&&$('#ti')&&$('#ti').checked?Math.round(+$('#tb').value)||2:0;await act('set',{tl:{k,t,c,inc}})}poll()};
+const cellAt=(x,y)=>{const e=document.elementFromPoint(x,y);return e&&e.closest&&e.closest('[data-x]')};
+app.addEventListener('pointerdown',e=>{const c=e.target.closest('[data-x]');if(!c||e.button>0||HV!==null||!S||!G0||!G0.started||me<0)return;const x=+c.dataset.x,y=+c.dataset.y,pc=S.b[y*N+x];if(!pc||pc.p!==me||S.el.has(me)||S.t<0)return;click(x,y);drag={x,y,g:null,sx:e.clientX,sy:e.clientY}});
+addEventListener('pointermove',e=>{if(!drag)return;if(!drag.g&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>6){const g=document.createElement('div');g.className='pc';g.style.cssText='position:fixed;pointer-events:none;z-index:9;transform:translate(-50%,-50%);--c:'+COL[me]+';font-size:'+getComputedStyle($('#bd')).fontSize;g.textContent=GL[S.b[drag.y*N+drag.x].t]+'\uFE0E';document.body.appendChild(g);drag.g=g}
+if(drag.g){drag.g.style.left=e.clientX+'px';drag.g.style.top=e.clientY+'px'}});
+addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;if(d.g){d.g.remove();const c=cellAt(e.clientX,e.clientY);sup=1;setTimeout(()=>sup=0,80);if(c&&(+c.dataset.x!==d.x||+c.dataset.y!==d.y))click(+c.dataset.x,+c.dataset.y)}});
+addEventListener('pointercancel',()=>{if(drag){drag.g&&drag.g.remove();drag=null}});
+addEventListener('keydown',e=>{if(!G0||!G0.started||e.target.tagName==='INPUT')return;const cur=HV===null?MV.length:HV;if(e.key==='ArrowLeft'){HV=Math.max(0,cur-1);render()}else if(e.key==='ArrowRight'){HV=cur+1>=MV.length?null:cur+1;render()}});
+addEventListener('hashchange',()=>{const g=location.hash.slice(1).replace(/[^a-z0-9]/gi,'');if(g!==gid)go(g)});
+setInterval(tick,250);
+(async()=>{try{uid=(await post('/api/me',{tok})).pid}catch(e){app.textContent='Server nicht erreichbar.';return}go(location.hash.slice(1).replace(/[^a-z0-9]/gi,''))})();
+</script></body></html>
